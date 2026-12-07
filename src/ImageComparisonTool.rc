@@ -1,0 +1,4 @@
+#include "Resource.h"
+
+// The lowest-numbered icon is the one Explorer shows for the executable.
+IDI_APP_ICON ICON "../resources/icon/ImageComparisonTool.ico"

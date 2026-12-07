@@ -1,0 +1,7 @@
+build/
+imgui.ini
+*.log
+.vs/
+.idea/
+*.user
+__pycache__/
