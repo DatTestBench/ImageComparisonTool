@@ -57,6 +57,10 @@ ctest --preset release
 
 The executable is `build/bin/Release/ImageComparisonTool.exe`.
 
+`ImageComparisonTool.slnx` opens the project in Visual Studio or Rider. Its `ImageComparisonTool.vcxproj` is a thin
+Makefile project that calls these presets, configuring on first use, so build settings and the source list belong in
+`CMakeLists.txt`, not there.
+
 ## Command line
 
 ```

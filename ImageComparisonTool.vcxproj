@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- IDE entry point. CMakeLists.txt stays the real build: this Makefile project just calls its presets,
+     configuring on first use, so new source files need no changes here. -->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <ItemGroup Label="ProjectConfigurations">
+        <ProjectConfiguration Include="Debug|x64">
+            <Configuration>Debug</Configuration>
+            <Platform>x64</Platform>
+        </ProjectConfiguration>
+        <ProjectConfiguration Include="Release|x64">
+            <Configuration>Release</Configuration>
+            <Platform>x64</Platform>
+        </ProjectConfiguration>
+    </ItemGroup>
+    <PropertyGroup Label="Globals">
+        <VCProjectVersion>17.0</VCProjectVersion>
+        <ProjectGuid>{E4BDD690-C277-4D32-982D-5BBF03A66C4A}</ProjectGuid>
+        <Keyword>MakeFileProj</Keyword>
+    </PropertyGroup>
+    <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props"/>
+    <PropertyGroup Label="Configuration">
+        <ConfigurationType>Makefile</ConfigurationType>
+        <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
+    </PropertyGroup>
+    <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props"/>
+    <PropertyGroup>
+        <BuildPreset Condition="'$(Configuration)'=='Debug'">debug</BuildPreset>
+        <BuildPreset Condition="'$(Configuration)'=='Release'">release</BuildPreset>
+        <!-- Appended, so a cmake already on PATH wins over the copy bundled with Visual Studio. -->
+        <UseCMake>set "PATH=%PATH%;$(VSInstallDir)Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin"</UseCMake>
+        <ConfigureStep>if not exist build\CMakeCache.txt cmake --preset default || exit /b 1</ConfigureStep>
+        <OutDir>$(MSBuildProjectDirectory)\build\bin\$(Configuration)\</OutDir>
+        <IntDir>$(MSBuildProjectDirectory)\build\ide\$(Configuration)\</IntDir>
+        <NMakeBuildCommandLine>cd /d "$(MSBuildProjectDirectory)"
+            $(UseCMake)
+            $(ConfigureStep)
+            cmake --build --preset $(BuildPreset) --parallel
+        </NMakeBuildCommandLine>
+        <NMakeReBuildCommandLine>cd /d "$(MSBuildProjectDirectory)"
+            $(UseCMake)
+            $(ConfigureStep)
+            cmake --build --preset $(BuildPreset) --parallel --clean-first
+        </NMakeReBuildCommandLine>
+        <NMakeCleanCommandLine>cd /d "$(MSBuildProjectDirectory)"
+            $(UseCMake)
+            if exist build\CMakeCache.txt cmake --build --preset $(BuildPreset) --target clean
+        </NMakeCleanCommandLine>
+        <NMakeOutput>$(OutDir)ImageComparisonTool.exe</NMakeOutput>
+        <NMakePreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;UNICODE;_UNICODE;$(NMakePreprocessorDefinitions)</NMakePreprocessorDefinitions>
+        <NMakeIncludeSearchPath>src;build\generated;build\_deps\imgui-src;build\_deps\imgui-src\backends;build\_deps\stb-src;$(NMakeIncludeSearchPath)</NMakeIncludeSearchPath>
+        <AdditionalOptions>/std:c++latest</AdditionalOptions>
+        <LocalDebuggerWorkingDirectory>$(MSBuildProjectDirectory)</LocalDebuggerWorkingDirectory>
+        <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
+    </PropertyGroup>
+    <ItemGroup>
+        <ClInclude Include="src\**\*.h"/>
+        <ClCompile Include="src\**\*.cpp"/>
+        <ClCompile Include="tests\*.cpp"/>
+        <None Include="shaders\*.hlsl"/>
+        <None Include="README.md;LICENSE;CMakeLists.txt;CMakePresets.json;scripts\*.py"/>
+    </ItemGroup>
+    <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets"/>
+</Project>

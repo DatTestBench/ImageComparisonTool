@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="src"><UniqueIdentifier>{7B2E4C91-6A0D-4F38-9E57-1C8D3B4A5E01}</UniqueIdentifier></Filter>
+    <Filter Include="src\Color"><UniqueIdentifier>{7B2E4C91-6A0D-4F38-9E57-1C8D3B4A5E02}</UniqueIdentifier></Filter>
+    <Filter Include="src\Core"><UniqueIdentifier>{7B2E4C91-6A0D-4F38-9E57-1C8D3B4A5E03}</UniqueIdentifier></Filter>
+    <Filter Include="src\Image"><UniqueIdentifier>{7B2E4C91-6A0D-4F38-9E57-1C8D3B4A5E04}</UniqueIdentifier></Filter>
+    <Filter Include="src\UI"><UniqueIdentifier>{7B2E4C91-6A0D-4F38-9E57-1C8D3B4A5E05}</UniqueIdentifier></Filter>
+    <Filter Include="tests"><UniqueIdentifier>{7B2E4C91-6A0D-4F38-9E57-1C8D3B4A5E06}</UniqueIdentifier></Filter>
+    <Filter Include="shaders"><UniqueIdentifier>{7B2E4C91-6A0D-4F38-9E57-1C8D3B4A5E07}</UniqueIdentifier></Filter>
+    <Filter Include="project"><UniqueIdentifier>{7B2E4C91-6A0D-4F38-9E57-1C8D3B4A5E08}</UniqueIdentifier></Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\*.h"><Filter>src</Filter></ClInclude>
+    <ClInclude Include="src\Color\*.h"><Filter>src\Color</Filter></ClInclude>
+    <ClInclude Include="src\Core\*.h"><Filter>src\Core</Filter></ClInclude>
+    <ClInclude Include="src\Image\*.h"><Filter>src\Image</Filter></ClInclude>
+    <ClInclude Include="src\UI\*.h"><Filter>src\UI</Filter></ClInclude>
+    <ClCompile Include="src\*.cpp"><Filter>src</Filter></ClCompile>
+    <ClCompile Include="src\Color\*.cpp"><Filter>src\Color</Filter></ClCompile>
+    <ClCompile Include="src\Core\*.cpp"><Filter>src\Core</Filter></ClCompile>
+    <ClCompile Include="src\Image\*.cpp"><Filter>src\Image</Filter></ClCompile>
+    <ClCompile Include="src\UI\*.cpp"><Filter>src\UI</Filter></ClCompile>
+    <ClCompile Include="tests\*.cpp"><Filter>tests</Filter></ClCompile>
+    <None Include="shaders\*.hlsl"><Filter>shaders</Filter></None>
+    <None Include="README.md;LICENSE;CMakeLists.txt;CMakePresets.json;scripts\*.py"><Filter>project</Filter></None>
+  </ItemGroup>
+</Project>
