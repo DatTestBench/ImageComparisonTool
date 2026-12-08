@@ -139,6 +139,7 @@ bool GraphicsCore::Init(HWND window, UINT width, UINT height, bool enableDebugLa
 	swapDesc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
 	swapDesc.BufferCount = kBackBuffers;
 	swapDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+	swapDesc.Scaling = DXGI_SCALING_NONE; // Prevent stretching when resizing the window.
 	swapDesc.Flags = m_TearingSupported ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : kSwapChainFlagsBase;
 
 	ComPtr<IDXGISwapChain1> swapChain;

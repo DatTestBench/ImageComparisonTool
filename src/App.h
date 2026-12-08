@@ -102,6 +102,9 @@ private:
 	bool ApplyDisplayOptions();
 	void ChooseOutputMode(bool initial);
 	void ApplyPendingResize();
+	// One frame: input, UI, render. Run's loop calls it, and so does the window procedure during a modal move or
+	// resize, when Windows' own message loop keeps Run's from running.
+	void Tick();
 
 	// Decodes on a background thread. The slot shows its current image until the new one is ready.
 	void StartLoad(int slot, std::string name, std::string path, std::function<bool(Image&, std::string&)> decode);
@@ -210,6 +213,9 @@ private:
 	double m_NextDisplayPoll = 0.0;
 	uint64_t m_FrameCount = 0;
 	bool m_Running = true;
+	int m_ExitCode = 0;
+	bool m_InTick = false;      // Guards Tick against reentry from messages sent while it runs.
+	bool m_InSizeMove = false;  // Between WM_ENTERSIZEMOVE and WM_EXITSIZEMOVE.
 	// False for scripted runs (capture, frame count), whose window stays minimized and never takes focus.
 	bool m_Interactive = true;
 };

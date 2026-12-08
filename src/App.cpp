@@ -36,6 +36,9 @@ constexpr DXGI_FORMAT kUIFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
 constexpr const wchar_t* kWindowClass = L"ImageComparisonToolWindow";
 constexpr const wchar_t* kAppTitle = L"Image Comparison Tool";
 constexpr const char* kSlotNames[kImageCount] = { "A", "B" };
+constexpr uint64_t kCaptureAtFrame = 4;  // Lets the ImGui layout settle.
+// Keep updating during resize / move (even when no mouse events come in). 
+constexpr UINT_PTR kSizeMoveTimer = 1;
 
 enum RootParameter { RootConstants, RootTable0, RootTable1, RootCount };
 
@@ -1439,7 +1442,10 @@ void App::RenderFrame()
 		barriers[0] = Transition(m_Graphics.CurrentBackBuffer(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
 	list->ResourceBarrier(1, barriers);
 
-	m_Graphics.EndFrame(m_Vsync && m_Options.capturePath.empty());
+	// While the window resizes, a frame that waits for vblank misses the composition at which the window takes the size
+	// it was drawn for, and DWM shows the newly exposed part of the window as black. DwmFlush in Tick paces those
+	// frames instead.
+	m_Graphics.EndFrame(m_Vsync && m_Options.capturePath.empty() && !m_InSizeMove);
 }
 
 bool App::WriteCapture()
@@ -1542,10 +1548,54 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wparam, LPARAM lpar
 		return 1;
 	switch (message)
 	{
+	case WM_SIZING:
+		// Draw as early as possible at target size. Helps prevent black bars when resizing (not always perfect, but better).
+		{
+			const RECT& next = *reinterpret_cast<const RECT*>(lparam);
+			RECT windowRect, client;
+			GetWindowRect(window, &windowRect);
+			GetClientRect(window, &client);
+			const LONG width = (next.right - next.left) - ((windowRect.right - windowRect.left) - client.right);
+			const LONG height = (next.bottom - next.top) - ((windowRect.bottom - windowRect.top) - client.bottom);
+			if (width >= client.right && height >= client.bottom && (width > client.right || height > client.bottom))
+			{
+				m_Graphics.Resize(UINT(width), UINT(height));
+				CreateTargets();
+				m_TargetsNeedResize = false;
+				Tick();
+			}
+		}
+		return TRUE;
 	case WM_SIZE:
 		if (wparam != SIZE_MINIMIZED)
+		{
 			m_TargetsNeedResize = true;
+			// WM_SIZING already drew at this size, so drawing again would only cost another composition per step.
+			if (m_InSizeMove && LOWORD(lparam) == m_Graphics.Width() && HIWORD(lparam) == m_Graphics.Height())
+				return 0;
+			// Draws at the new size before returning, so that the frame is ready when DWM next composes the window at
+			// that size. This covers drags, maximize, restore and fullscreen alike. Tick skips it when called from
+			// within a frame, as when the UI toggles fullscreen, or before the device exists.
+			Tick();
+		}
 		return 0;
+	// Dragging the border or the title bar runs a modal loop inside DefWindowProc, which keeps Run's loop from
+	// running until the mouse is released. The timer renders from within that loop.
+	case WM_ENTERSIZEMOVE:
+		m_InSizeMove = true;
+		SetTimer(window, kSizeMoveTimer, 1, nullptr);
+		return 0;
+	case WM_EXITSIZEMOVE:
+		m_InSizeMove = false;
+		KillTimer(window, kSizeMoveTimer);
+		return 0;
+	case WM_TIMER:
+		if (wparam == kSizeMoveTimer)
+		{
+			Tick();
+			return 0;
+		}
+		break;
 	case WM_SETTINGCHANGE:
 		// Sent with this string when the user switches between the light and dark app themes.
 		if (lparam && std::wcscmp(reinterpret_cast<const wchar_t*>(lparam), L"ImmersiveColorSet") == 0)
@@ -1577,6 +1627,70 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wparam, LPARAM lpar
 		return 0;
 	}
 	return DefWindowProcW(window, message, wparam, lparam);
+}
+
+void App::Tick()
+{
+	// Also reached from the window procedure, which can run before the device exists, after shutdown starts, or from a
+	// message sent by a call inside this function (ResizeBuffers, SetWindowPos, the ImGui backend).
+	if (m_InTick || !m_ImguiReady || !m_Running)
+		return;
+	m_InTick = true;
+
+	const bool minimized = IsIconic(m_Window) != FALSE;
+	if (!minimized)
+		ApplyPendingResize();
+
+	PollLoads();
+	const double now = NowSeconds();
+	if (now >= m_NextDisplayPoll)
+	{
+		m_NextDisplayPoll = now + 1.0;
+		if (m_Graphics.RefreshDisplayInfo())
+		{
+			if (m_OutputChoice == 0)
+				ChooseOutputMode(false);
+			if (!m_PeakTouched)
+				m_PeakNits = DefaultPeakNits();
+		}
+	}
+	m_Graphics.RefreshSDRWhiteLevel();
+	if (!m_PaperWhiteTouched)
+		m_PaperWhiteNits = DefaultPaperWhiteNits();
+
+	ImGui_ImplDX12_NewFrame();
+	ImGui_ImplWin32_NewFrame();
+	// The backend reads the client area, which is empty while minimized and still the old size during WM_SIZING. The
+	// UI lays out for the size it renders at.
+	ImGui::GetIO().DisplaySize = ImVec2(float(m_Graphics.Width()), float(m_Graphics.Height()));
+	ImGui::NewFrame();
+	HandleInput();
+	DrawUI();
+	// After the UI, so the view fits the area the panel leaves this frame.
+	UpdateView();
+	ImGui::Render();
+
+	if (!m_Options.capturePath.empty() && m_FrameCount == kCaptureAtFrame)
+		m_PendingCapture = m_Options.capturePath;
+
+	RenderFrame();
+	// While the window resizes, DWM composes its frame on its own schedule and shows the last presented frame until a
+	// new one arrives. Waiting for the composition keeps one frame per composition, at the new size.
+	if (m_InSizeMove)
+		DwmFlush();
+	m_Graphics.PumpDebugMessages();
+
+	if (m_CaptureRecorded)
+	{
+		if (!WriteCapture())
+			m_ExitCode = 1;
+		m_Running = false;
+	}
+	++m_FrameCount;
+	if (m_Options.exitAfterFrames > 0 && int(m_FrameCount) >= m_Options.exitAfterFrames)
+		m_Running = false;
+
+	m_InTick = false;
 }
 
 int App::Run(const AppOptions& options)
@@ -1616,8 +1730,7 @@ int App::Run(const AppOptions& options)
 		UpdateWindow(m_Window);
 	}
 
-	int exitCode = imageFailed ? 1 : 0;
-	const int captureAtFrame = 4;  // Lets the ImGui layout settle.
+	m_ExitCode = imageFailed ? 1 : 0;
 
 	MSG msg = { };
 	while (m_Running)
@@ -1632,64 +1745,17 @@ int App::Run(const AppOptions& options)
 		if (!m_Running)
 			break;
 
-		const bool minimized = IsIconic(m_Window) != FALSE;
-		if (minimized && m_Interactive)
+		if (m_Interactive && IsIconic(m_Window))
 		{
 			Sleep(20);
 			continue;
 		}
-		if (!minimized)
-			ApplyPendingResize();
-
-		PollLoads();
-		const double now = NowSeconds();
-		if (now >= m_NextDisplayPoll)
-		{
-			m_NextDisplayPoll = now + 1.0;
-			if (m_Graphics.RefreshDisplayInfo())
-			{
-				if (m_OutputChoice == 0)
-					ChooseOutputMode(false);
-				if (!m_PeakTouched)
-					m_PeakNits = DefaultPeakNits();
-			}
-		}
-		m_Graphics.RefreshSDRWhiteLevel();
-		if (!m_PaperWhiteTouched)
-			m_PaperWhiteNits = DefaultPaperWhiteNits();
-
-		ImGui_ImplDX12_NewFrame();
-		ImGui_ImplWin32_NewFrame();
-		if (minimized)
-		{
-			// The backend reads the empty client area of the minimized window.
-			ImGui::GetIO().DisplaySize = ImVec2(float(m_Graphics.Width()), float(m_Graphics.Height()));
-		}
-		ImGui::NewFrame();
-		HandleInput();
-		DrawUI();
-		// After the UI, so the view fits the area the panel leaves this frame.
-		UpdateView();
-		ImGui::Render();
-
-		if (!m_Options.capturePath.empty() && m_FrameCount == captureAtFrame)
-			m_PendingCapture = m_Options.capturePath;
-
-		RenderFrame();
-		m_Graphics.PumpDebugMessages();
-
-		if (m_CaptureRecorded)
-		{
-			if (!WriteCapture())
-				exitCode = 1;
-			m_Running = false;
-		}
-		++m_FrameCount;
-		if (m_Options.exitAfterFrames > 0 && int(m_FrameCount) >= m_Options.exitAfterFrames)
-			m_Running = false;
+		Tick();
 	}
+	KillTimer(m_Window, kSizeMoveTimer);
 
 	m_Graphics.Shutdown();
+	int exitCode = m_ExitCode;
 	if (m_Options.debugLayer && m_Graphics.PumpDebugMessages() > 0)
 	{
 		Log("{} D3D12 validation error(s)", m_Graphics.PumpDebugMessages());
